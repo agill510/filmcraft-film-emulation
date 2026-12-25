@@ -250,10 +250,94 @@ fn immersive() -> Vec<EffectDef> {
     ]
 }
 
+/// Film stock widths, in the order of the Film Emulation `gauge` choice.
+pub const FILM_GAUGES: &[&str] = &["Super 8", "Super 16", "35mm", "65mm"];
+
+/// Film Emulation: seven independent stages of a photochemical film chain, each with a switch.
+/// Sizes are relative to a 1920×1080 frame so the look doesn't depend on the clip's resolution.
+fn film_emulation() -> EffectDef {
+    let mut ps = vec![ch("gauge", "Film Gauge", FILM_GAUGES, 2), seed()];
+    let mut section = |name: &'static str, params: Vec<ParamDef>| ps.extend(params.into_iter().map(|p| grp(p, name)));
+    section(
+        "Film Grain",
+        vec![
+            b("grain_on", "Enable Film Grain", true),
+            pct("grain_amount", "Grain Amount", 30.0),
+            fs("grain_size", "Grain Size", 1.0, (0.2, 6.0), (0.2, 4.0), "", 2),
+            pct("grain_color", "Grain Color", 35.0),
+            pct("grain_shadows", "Grain in Shadows", 65.0),
+            pct("grain_mids", "Grain in Midtones", 100.0),
+            pct("grain_highlights", "Grain in Highlights", 35.0),
+        ],
+    );
+    section(
+        "Halation",
+        vec![
+            b("halation_on", "Enable Halation", true),
+            pct("halation_amount", "Halation Amount", 40.0),
+            pct("halation_threshold", "Halation Threshold", 65.0),
+            fs("halation_radius", "Halation Radius", 12.0, (0.0, 200.0), (0.0, 80.0), "", 1),
+            col("halation_color", "Halation Color", [1.0, 0.42, 0.16, 1.0]),
+        ],
+    );
+    section(
+        "Bloom",
+        vec![
+            b("bloom_on", "Enable Bloom", true),
+            pct("bloom_amount", "Bloom Amount", 25.0),
+            pct("bloom_threshold", "Bloom Threshold", 55.0),
+            fs("bloom_radius", "Bloom Radius", 45.0, (0.0, 500.0), (0.0, 200.0), "", 1),
+        ],
+    );
+    section(
+        "Film Breath",
+        vec![
+            b("breath_on", "Enable Film Breath", true),
+            pct("breath_exposure", "Exposure Variation", 20.0),
+            pct("breath_contrast", "Contrast Variation", 15.0),
+            pct("breath_color", "Color Variation", 20.0),
+            fs("breath_speed", "Breath Speed", 5.0, (0.1, 30.0), (0.1, 15.0), "Hz", 1),
+        ],
+    );
+    section(
+        "Gate Weave",
+        vec![
+            b("weave_on", "Enable Gate Weave", true),
+            pct("weave_horizontal", "Horizontal Weave", 25.0),
+            pct("weave_vertical", "Vertical Weave", 25.0),
+            pct("weave_rotation", "Rotation Weave", 15.0),
+            fs("weave_speed", "Weave Speed", 5.0, (0.1, 30.0), (0.1, 15.0), "Hz", 1),
+            b("weave_cover", "Zoom to Hide Edges", true),
+        ],
+    );
+    section(
+        "Film Damage",
+        vec![
+            b("damage_on", "Enable Film Damage", false),
+            pct("damage_dust", "Dust", 35.0),
+            pct("damage_hairs", "Hairs", 25.0),
+            pct("damage_scratches", "Scratches", 25.0),
+            fs("damage_size", "Damage Size", 1.0, (0.2, 5.0), (0.2, 3.0), "", 2),
+            ch("damage_tone", "Damage Tone", &["Mixed", "Dark", "Light"], 0),
+        ],
+    );
+    section(
+        "Overscan",
+        vec![
+            b("overscan_on", "Enable Overscan", false),
+            pct("overscan_amount", "Overscan Amount", 35.0),
+            pct("overscan_light", "Perforation Light", 80.0),
+            pct("overscan_roughness", "Gate Edge Roughness", 30.0),
+        ],
+    );
+    video("film_emulation", "Film Emulation", STYLIZE, ps)
+}
+
 /// The new effect definitions (appended after the core set).
 pub(super) fn defs() -> Vec<EffectDef> {
     let mut v = vec![
         lighting_effects(),
+        film_emulation(),
         // ---- Blur & Sharpen ----
         video(
             "bokeh_blur",
@@ -1190,6 +1274,7 @@ pub(super) fn apply_badges(v: &mut [EffectDef]) {
                 | "mosaic"
                 | "rotate_3d"
                 | "camera_shake"
+                | "film_emulation"
                 | "grow"
                 | "move"
                 | "shrink"
@@ -1202,7 +1287,7 @@ pub(super) fn apply_badges(v: &mut [EffectDef]) {
         let accel = match e.category.first().copied() {
             Some("Legacy") => !matches!(id, "camera_blur"),
             _ if folder == "Obsolete" => false,
-            _ => !matches!(id, "clone" | "stroke" | "fill"),
+            _ => !matches!(id, "clone" | "stroke" | "fill" | "film_emulation"),
         };
         e.accelerated = accel;
         e.float32 = a32;
@@ -1318,12 +1403,15 @@ mod tests {
         assert_eq!(fill.kind, EffectKind::Video);
         assert_eq!(fill.category, &["Video Effects", "Generate"]);
         assert_eq!((fill.accelerated, fill.float32, fill.yuv), (false, true, false));
+        // Film Emulation is our own effect too; it renders on the CPU, so it has no Accelerated badge.
+        let film = find_effect_by_name("Film Emulation").unwrap();
+        assert_eq!((film.accelerated, film.float32, film.yuv), (false, true, false));
         for d in effect_defs().iter().filter(|d| d.kind == EffectKind::Video && d.category.first() == Some(&"Video Effects")) {
             let f = d.category[1];
             if f == "Obsolete" {
                 continue;
             }
-            let listed = d.id == fill.id || CATALOGUE.iter().any(|(cf, names)| *cf == f && names.contains(&d.name));
+            let listed = d.id == fill.id || d.id == film.id || CATALOGUE.iter().any(|(cf, names)| *cf == f && names.contains(&d.name));
             assert!(listed, "{} in {f} is not in Premiere's list", d.name);
         }
         for name in LEGACY_NAMES {

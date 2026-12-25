@@ -108,6 +108,7 @@ const NEW_IDS: &[&str] = &[
     "rotate_3d",
     "auto_reframe",
     "camera_shake",
+    "film_emulation",
     "grow",
     "shrink",
     "move",
@@ -2428,5 +2429,107 @@ fn saved_camera_blur_and_edge_feather_without_the_field_keep_their_old_zero() {
         let fresh = inst(id);
         assert_eq!(run(id, &saved, &img, &cx()), run(id, &zero, &img, &cx()), "{id}: a saved instance without `{k}` renders as 0");
         assert!(max_diff(&run(id, &fresh, &img, &cx()), &img) > 1e-3, "{id}: a new instance changes the picture");
+    }
+}
+
+/// Film Emulation with only `stage` switched on (`""`: none).
+fn film_stage(stage: &str) -> EffectInstance {
+    let mut e = inst("film_emulation");
+    for on in ["grain_on", "halation_on", "bloom_on", "breath_on", "weave_on", "damage_on", "overscan_on"] {
+        set(&mut e, on, ParamValue::Bool(on == stage));
+    }
+    e
+}
+
+/// A grey frame with a lamp in the middle.
+fn lamp() -> Image {
+    let mut img = solid(192, 108, [0.3; 3]);
+    for y in 48..60 {
+        for x in 90..102 {
+            img.px[(y * 192 + x) * 4..][..3].fill(1.0);
+        }
+    }
+    img
+}
+
+#[test]
+fn film_emulation_stages_switch_independently() {
+    let img = lamp();
+    let c = FxCtx { seconds: 0.4, ..cx() };
+    assert_eq!(run("film_emulation", &film_stage(""), &img, &c).px, img.px);
+    for stage in ["grain_on", "halation_on", "bloom_on", "breath_on", "weave_on", "damage_on", "overscan_on"] {
+        let mut e = film_stage(stage);
+        set(&mut e, "damage_dust", ParamValue::Float(100.0));
+        assert!(max_diff(&run("film_emulation", &e, &img, &c), &img) > 1e-3, "{stage} did nothing");
+    }
+}
+
+#[test]
+fn film_halation_is_red_around_a_lamp_and_leaves_the_rest() {
+    let img = lamp();
+    let out = run("film_emulation", &film_stage("halation_on"), &img, &cx());
+    let (near, far) = (out.get(104, 54), out.get(4, 4));
+    let before = img.get(104, 54);
+    assert!(near[0] - before[0] > 2.0 * (near[2] - before[2]) && near[0] > before[0] + 0.01, "{near:?}");
+    assert!((far[0] - img.get(4, 4)[0]).abs() < 2e-3, "{far:?}");
+}
+
+/// Dust is small specks: most of the frame stays untouched, and light and dark tones do as they say.
+#[test]
+fn film_dust_marks_a_small_part_of_the_frame() {
+    let img = solid(192, 108, [0.5; 3]);
+    let mut e = film_stage("damage_on");
+    for (id, v) in [("damage_dust", 100.0), ("damage_hairs", 0.0), ("damage_scratches", 0.0), ("damage_size", 3.0)] {
+        set(&mut e, id, ParamValue::Float(v));
+    }
+    for (tone, lighter) in [(1, false), (2, true)] {
+        set(&mut e, "damage_tone", ParamValue::Choice(tone));
+        let mut marked = 0;
+        for frame in 0..12 {
+            let out = run("film_emulation", &e, &img, &FxCtx { seconds: f64::from(frame) / 24.0, ..cx() });
+            for (o, i) in out.px.as_chunks::<4>().0.iter().zip(img.px.as_chunks::<4>().0).filter(|(o, i)| (o[0] - i[0]).abs() > 1e-3) {
+                assert_eq!(o[0] > i[0], lighter);
+                marked += 1;
+            }
+        }
+        assert!(marked > 0 && marked < 12 * 192 * 108 / 5, "{marked} pixels");
+    }
+}
+
+/// Zoom to Hide Edges covers the frame however far the picture moves; without it the edge shows.
+#[test]
+fn film_weave_moves_every_frame_and_covers_its_edges() {
+    let img = solid(192, 108, [0.5; 3]);
+    let mut e = film_stage("weave_on");
+    for id in ["weave_horizontal", "weave_vertical", "weave_rotation"] {
+        set(&mut e, id, ParamValue::Float(100.0));
+    }
+    let alpha = |e: &EffectInstance| {
+        (0..24)
+            .flat_map(|f| run("film_emulation", e, &img, &FxCtx { seconds: f64::from(f) / 24.0, ..cx() }).px.into_iter().skip(3).step_by(4))
+            .fold(1.0, f32::min)
+    };
+    assert!(alpha(&e) > 0.999);
+    let at = |s: f64| run("film_emulation", &e, &lamp(), &FxCtx { seconds: s, ..cx() });
+    assert!(max_diff(&at(0.0), &at(1.0 / 24.0)) > 0.01);
+    set(&mut e, "weave_cover", ParamValue::Bool(false));
+    assert!(alpha(&e) < 0.9);
+}
+
+/// Every gauge pulls back to a dark border with lit perforations, in landscape and portrait.
+#[test]
+fn film_overscan_shows_the_strip_on_every_gauge() {
+    for (w, h) in [(192, 108), (108, 192)] {
+        let img = solid(w, h, [0.5, 0.2, 0.5]);
+        for gauge in 0..4 {
+            let mut e = film_stage("overscan_on");
+            set(&mut e, "gauge", ParamValue::Choice(gauge));
+            set(&mut e, "overscan_amount", ParamValue::Float(100.0));
+            let out = run("film_emulation", &e, &img, &cx());
+            let count = |f: &dyn Fn(&[f32; 4]) -> bool| out.px.as_chunks::<4>().0.iter().filter(|p| f(p)).count();
+            assert!(count(&|p| p[1] < 0.02) > w * h / 50, "gauge {gauge} {w}x{h}: no border");
+            assert!(count(&|p| p[1] > 0.6) > 8, "gauge {gauge} {w}x{h}: no perforations");
+            assert!(max_diff(&Image { w: 1, h: 1, px: out.get(w / 2, h / 2).to_vec() }, &Image { w: 1, h: 1, px: img.get(0, 0).to_vec() }) < 1e-3);
+        }
     }
 }

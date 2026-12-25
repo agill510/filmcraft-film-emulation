@@ -17,7 +17,7 @@ use crate::mask::{Mask, TrackMethod};
 pub use audio::{GEQ10_LABELS, GEQ20_LABELS, GEQ30_LABELS, PREMIERE_AUDIO_EFFECTS};
 
 mod vfx;
-pub use vfx::{EASINGS, ECHO_OPERATORS, FRAME_LAYOUTS, LIGHT_IDS, SIMPLE_BLEND, TRACK_CHOICES, VR_GRADIENT_POINTS, auto_point, ultra_key_setting};
+pub use vfx::{EASINGS, ECHO_OPERATORS, FILM_GAUGES, FRAME_LAYOUTS, LIGHT_IDS, SIMPLE_BLEND, TRACK_CHOICES, VR_GRADIENT_POINTS, auto_point, ultra_key_setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EffectKind {
@@ -1158,6 +1158,7 @@ pub fn search_aliases(def: &EffectDef) -> &'static [&'static str] {
         "lumetri" => &["Lumetri", "Lumetri Color", "Color Grade"],
         "channel_mix" => &["Color Mixer"],
         "clone" => &["Motion Tile"],
+        "film_emulation" => &["Film Grain", "Halation", "Bloom", "Film Breath", "Film Damage", "Overscan", "Gate Weave"],
         _ => &[],
     }
 }
