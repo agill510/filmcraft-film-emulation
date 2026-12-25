@@ -1,0 +1,8 @@
+asset:        gate-weave.gif
+title:        Film Emulation preview: gate weave, before and after
+author:       agill510, with Claude (agent)
+source:       original work (FilmCraft's code-drawn demo footage rendered through the Film Emulation effect)
+license:      MIT OR Apache-2.0
+license-file:
+added:        2026-12-25 by Claude (agent) for agill510
+notes:        Settings are stronger than the defaults so the effect is easy to see. No camera footage or third-party media.

@@ -44,10 +44,10 @@ const SOURCE_CARD_ASPECT: f32 = 16.0 / 9.0;
 /// A glyph card's glyph is this share of its picture's height, so it stands near the Demo project's poster in size.
 const SOURCE_GLYPH_SHARE: f32 = 0.7;
 
-/// The community footer: the ArtCraft wordmark, the Discord call to action and the other links on one centred line.
+/// The community footer: the Discord call to action and the other links on one centred line.
 /// Where the line does not fit at its links' gap it keeps one line at the tight gap rather than wrapping. Returns the
 /// link clicked.
-fn footer(ui: &mut egui::Ui, wordmark: &'static [u8], wide_id: egui::Id) -> Option<&'static str> {
+fn footer(ui: &mut egui::Ui, wide_id: egui::Id) -> Option<&'static str> {
     let mut clicked = None;
     // The line's width at the links' gap, from the last pass that drew it there.
     let wide = ui.ctx().data(|d| d.get_temp::<f32>(wide_id));
@@ -56,7 +56,6 @@ fn footer(ui: &mut egui::Ui, wordmark: &'static [u8], wide_id: egui::Id) -> Opti
     Stack::new().fill_width().pad(Pad::Roomy).pad_edges(PadEdges::Block).show(ui, |ui, _| {
         Row::new().fill_width().align(RowAlign::Center).show(ui, |ui, _| {
             let line = Row::new().gap(gap).show(ui, |ui, _| {
-                Picture::svg("ArtCraft", wordmark).show(ui);
                 Text::new(tl!("Community")).shade(Shade::Muted).show(ui);
                 for (i, (id, label, url)) in crate::links::ALL.iter().take(4).enumerate() {
                     let text = if i == 0 { tl!("Join us on Discord") } else { crate::i18n::t(label) };
@@ -279,8 +278,6 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     }
     let thumbnails = Thumbnails::<demo_poster::DemoPoster>::in_context(&ctx, "filmcraft.home.demoPoster", ThumbnailOptions::new());
     let poster = demo_poster::PosterSource;
-    let mark = super::about::wordmark();
-    let svg = if app.ui.dark { mark.dark.unwrap_or(mark.svg) } else { mark.svg };
     let mut card_action = None;
     let mut recent_action = None;
     let mut link_action = None;
@@ -295,7 +292,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
         .fill()
         .gap(Gap::None)
         .footer(|ui, _| {
-            if let Some(url) = footer(ui, svg, wide_id) {
+            if let Some(url) = footer(ui, wide_id) {
                 link_action = Some(url);
             }
         })

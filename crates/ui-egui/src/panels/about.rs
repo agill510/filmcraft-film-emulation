@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use craft::behavior::IconId;
 use craft::ui::contract::Bind;
-use craft::ui::patterns::form_dialogs::{AboutColumn, AboutDialog, AboutImage, AboutInfo, AboutLayout, AboutLink, Contributor, Credits, ModelCredit};
+use craft::ui::patterns::form_dialogs::{AboutColumn, AboutDialog, AboutInfo, AboutLayout, AboutLink, Contributor, Credits, ModelCredit};
 
 use crate::FilmcraftApp;
 use crate::links;
@@ -87,13 +87,6 @@ pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
     open && out.closed.is_none()
 }
 
-/// The ArtCraft wordmark, black on a light interface and white on a dark one: the one source of
-/// it, for the About dialog and the Import screen.
-pub(crate) fn wordmark() -> AboutImage {
-    AboutImage::svg("ArtCraft", include_bytes!("../../../../docs/brand/artcraft-logo.svg"))
-        .dark(include_bytes!("../../../../docs/brand/artcraft-logo-white.svg"))
-}
-
 /// The name, version and links the dialog shows: the ArtCraft Discord first and accented, then
 /// the websites and the source links, then the licence line.
 pub(crate) fn info() -> AboutInfo {
@@ -101,10 +94,9 @@ pub(crate) fn info() -> AboutInfo {
     let code = || IconId::new("code");
     AboutInfo::new(
         crate::os_window::name(),
-        tl!("A clean-room, pure-Rust non-linear video editor. Part of the ArtCraft family.").to_owned(),
+        tl!("An unofficial, modified build of FilmCraft with the Film Emulation effect. Not made or supported by the ArtCraft team.").to_owned(),
         crate::os_window::display_version(),
     )
-    .mark(wordmark())
     .community(AboutLink::new(tl!("Join the ArtCraft Discord").to_owned(), links::DISCORD).icon(IconId::new("chat")))
     .links([
         AboutLink::new("getartcraft.com", links::WEBSITE).icon(globe()),
